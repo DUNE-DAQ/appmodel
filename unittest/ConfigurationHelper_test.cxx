@@ -101,6 +101,8 @@ BOOST_AUTO_TEST_CASE(GeoIDsAndSourceIDsLookUpBothWays)
   auto geo_ids = geo_id_map.get_geo_ids(sid);
   BOOST_REQUIRE_EQUAL(geo_ids.size(), 1);
   BOOST_CHECK(geo_ids[0] == geo(3, 1, 0, 0));
+  // stream << 48 | slot << 32 | crate << 16 | detector, as written to raw data files
+  BOOST_CHECK_EQUAL(geo_ids[0].encode(), (uint64_t{ 1 } << 16) | uint64_t{ 3 }); // NOLINT(build/unsigned)
   auto found = geo_id_map.get_source_id(geo(3, 1, 0, 0));
   BOOST_REQUIRE(found.has_value());
   BOOST_CHECK(*found == sid);
