@@ -61,11 +61,21 @@ get_map(const std::string& session_name)
 void
 check_map(const daqdataformats::SourceIDGeoIDMap& geo_id_map, const expected_t& expected)
 {
-  BOOST_REQUIRE_EQUAL(geo_id_map.get_entries().size(), expected.size());
-  for (auto const& [source_id, geo_ids] : geo_id_map.get_entries()) {
+  std::set<daqdataformats::SourceID> source_ids;
+  size_t expected_entries = 0;
+  for (auto const& [id, geo_ids] : expected) {
+    expected_entries += geo_ids.size();
+  }
+  BOOST_REQUIRE_EQUAL(geo_id_map.get_num_entries(), expected_entries);
+  for (size_t i = 0; i < geo_id_map.get_num_entries(); ++i) {
+    source_ids.insert(geo_id_map.at(i).source_id);
+  }
+  BOOST_REQUIRE_EQUAL(source_ids.size(), expected.size());
+  for (auto const& source_id : source_ids) {
     BOOST_CHECK(source_id.subsystem == daqdataformats::SourceID::Subsystem::kDetectorReadout);
     auto found = expected.find(source_id.id);
     BOOST_REQUIRE_MESSAGE(found != expected.end(), "unexpected SourceID " << source_id);
+    auto geo_ids = geo_id_map.get_geo_ids(source_id);
     BOOST_CHECK_EQUAL(geo_ids.size(), found->second.size());
     BOOST_CHECK((std::set<detdataformats::GeoID>(geo_ids.begin(), geo_ids.end()) == found->second));
   }
@@ -84,14 +94,16 @@ BOOST_AUTO_TEST_CASE(AllStreamsWhenNothingExcluded)
               { 20, { geo(3, 9, 0, 0) } } });
 }
 
-BOOST_AUTO_TEST_CASE(EncodedFormMatchesStoredLayout)
+BOOST_AUTO_TEST_CASE(GeoIDsAndSourceIDsLookUpBothWays)
 {
-  auto encoded = get_map("all-included").to_encoded();
+  auto geo_id_map = get_map("all-included");
   daqdataformats::SourceID sid(daqdataformats::SourceID::Subsystem::kDetectorReadout, 1);
-  BOOST_REQUIRE_EQUAL(encoded.count(sid), 1);
-  BOOST_REQUIRE_EQUAL(encoded[sid].size(), 1);
-  // stream << 48 | slot << 32 | crate << 16 | detector, as written to raw data files
-  BOOST_CHECK_EQUAL(encoded[sid][0], (uint64_t{ 1 } << 16) | uint64_t{ 3 }); // NOLINT(build/unsigned)
+  auto geo_ids = geo_id_map.get_geo_ids(sid);
+  BOOST_REQUIRE_EQUAL(geo_ids.size(), 1);
+  BOOST_CHECK(geo_ids[0] == geo(3, 1, 0, 0));
+  auto found = geo_id_map.get_source_id(geo(3, 1, 0, 0));
+  BOOST_REQUIRE(found.has_value());
+  BOOST_CHECK(*found == sid);
 }
 
 BOOST_AUTO_TEST_CASE(ExcludedSegmentConnectionAndStreamAreSkipped)
